@@ -62,9 +62,23 @@ export function zonedTimeToUtc(wall: WallTime, timeZone: string): Date {
   const diff = wallAt(guess, timeZone) - target;
   if (diff !== 0) {
     const corrected = guess - diff;
-    // If correcting lands in a spring-forward gap, the wall time doesn't exist:
-    // the earlier candidate is exactly the first valid instant after the transition.
-    guess = wallAt(corrected, timeZone) === target ? corrected : Math.min(guess, corrected);
+    if (wallAt(corrected, timeZone) === target) {
+      guess = corrected;
+    } else if (wallAt(guess, timeZone) !== target) {
+      // Neither candidate shows the requested wall time: it falls in a
+      // spring-forward gap. Find the transition between the two candidates
+      // (where the zone's offset changes) and use that exact instant —
+      // the first valid moment after the gap.
+      let lo = Math.min(guess, corrected);
+      let hi = Math.max(guess, corrected);
+      const offHi = wallAt(hi, timeZone) - hi;
+      while (hi - lo > 1000) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (wallAt(mid, timeZone) - mid === offHi) hi = mid;
+        else lo = mid;
+      }
+      guess = hi;
+    }
   }
   const out = new Date(guess);
   if (Number.isNaN(out.getTime())) throw new RangeError('Invalid date');
